@@ -6,6 +6,13 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ## [Unreleased]
 
+### Added
+
+- Who runs the room is a choice. `wireObjectHost` lets the owner of a hidden synced object host, `wireMatchHost` the
+  host of the app's own match, and `wireRoom`'s election stays as it is. Mounts, stations, looks, sound groups and area
+  travel take any of them. The page package's docs compare them. The owner's behaviour was seen with two players in the
+  SDK's local multiplayer; both are untested in the app.
+
 ## [0.78.0] - 2026-12-26
 
 ### Changed
