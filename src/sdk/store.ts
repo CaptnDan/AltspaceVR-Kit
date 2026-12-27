@@ -1,5 +1,6 @@
 import { TEXT } from "../text.ts";
 import { errorCode } from "./errors.ts";
+import { waitForLocalSession } from "./localPlayer.ts";
 import { type Branch, isPlainObject, reachesPrototype, stateWriteProblem } from "./stateKeys.ts";
 import { NO_VALUE, queueStateWrites, RETRIED, valueWorkedOut } from "./stateWrites.ts";
 
@@ -13,12 +14,18 @@ interface StateChange {
 }
 
 export interface StateScene {
+  spaceStateJson?: BS.SpaceStateMirror;
   On(event: "space-state", handler: (event: { detail: { full: boolean; changes: StateChange[] } }) => void): void;
   SpaceStateGet(path: string): Promise<unknown>;
   SpaceStateSet(path: string, value: unknown): Promise<void>;
 }
 
 type Watcher = (value: unknown, live: boolean) => void;
+interface Watching {
+  onChange: Watcher;
+  // whether it has been handed a value yet, live or not
+  isTold: boolean;
+}
 type Screen = (value: unknown, live: boolean) => boolean;
 
 export interface Store {
@@ -65,12 +72,16 @@ export function sameStoredValue(left: unknown, right: unknown): boolean {
 
 const under = (path: string, parent: string): boolean => path === parent || path.startsWith(`${parent}.`);
 
+const mirroredValues = ({ spaceStateJson }: Pick<StateScene, "spaceStateJson">): [string, unknown][] =>
+  Object.entries({ ...spaceStateJson?.public, ...spaceStateJson?.protected });
+
 export function createStore(scene: StateScene): Store {
   const leaves = new Map<string, unknown>();
-  const watchers = new Map<string, Watcher[]>();
+  const watchers = new Map<string, Watching[]>();
   const screens = new Map<string, Screen[]>();
   const pending = new Map<string, { live: boolean; timer: ReturnType<typeof setTimeout> }>();
   const refusedPaths = new Set<string>();
+  let handedOver = false;
 
   const setLeaves = (path: string, value: unknown): void => {
     if (!isPlainObject(value)) {
@@ -108,16 +119,35 @@ export function createStore(scene: StateScene): Store {
     const timer = setTimeout(() => {
       pending.delete(watched);
       const value = valueAt(watched);
-      if (!(screens.get(watched) ?? []).every((admits) => admits(value, anyLive))) return;
-      for (const onChange of watchers.get(watched) ?? []) onChange(value, anyLive);
+      if (!admitted(watched, value, anyLive)) return;
+      for (const watching of watchers.get(watched) ?? []) {
+        watching.isTold = true;
+        watching.onChange(value, anyLive);
+      }
     }, SETTLE_MS);
     pending.set(watched, { live: anyLive, timer });
+  };
+
+  const admitted = (watched: string, value: unknown, live: boolean): boolean =>
+    (screens.get(watched) ?? []).every((admits) => admits(value, live));
+
+  // a watcher added after the room was handed over still hears what it holds, without the others hearing it twice
+  const tellHeld = (path: string, watching: Watching): void => {
+    setTimeout(() => {
+      const value = valueAt(path);
+      if (watching.isTold || pending.has(path) || value === undefined || !admitted(path, value, false)) return;
+      watching.isTold = true;
+      watching.onChange(value, false);
+    }, SETTLE_MS);
   };
 
   const watchedPaths = (): Set<string> => new Set([...watchers.keys(), ...screens.keys()]);
 
   const apply = (changes: StateChange[], full: boolean): void => {
-    if (full) leaves.clear();
+    if (full) {
+      handedOver = true;
+      leaves.clear();
+    }
     for (const { path, value, deleted } of changes) {
       for (const leaf of [...leaves.keys()]) if (under(leaf, path)) leaves.delete(leaf);
       if (!deleted) setLeaves(path, value);
@@ -129,6 +159,12 @@ export function createStore(scene: StateScene): Store {
   };
 
   scene.On("space-state", (event) => apply(event.detail.changes, event.detail.full));
+
+  // the app hands a room over once, as the player joins, and a page that starts after that finds it only in the mirror
+  for (const [path, value] of mirroredValues(scene)) {
+    handedOver = true;
+    setLeaves(path, value);
+  }
 
   const keepLocally = (path: string, value: unknown): void => apply([{ path, value, deleted: value === undefined }], false);
   const refuses = (path: string, value: unknown, feature: string): boolean => {
@@ -144,7 +180,9 @@ export function createStore(scene: StateScene): Store {
     shared: false,
     writing: writes.pending,
     watch(path, onChange) {
-      watchers.set(path, [...(watchers.get(path) ?? []), onChange]);
+      const watching: Watching = { onChange, isTold: false };
+      watchers.set(path, [...(watchers.get(path) ?? []), watching]);
+      if (handedOver) tellHeld(path, watching);
     },
     screen(path, admits) {
       screens.set(path, [...(screens.get(path) ?? []), admits]);
@@ -199,4 +237,36 @@ export async function sharedStateAvailable(scene: StateScene, probePath: string,
     }
     await new Promise<void>((resolve) => setTimeout(resolve, PROBE_EVERY_MS));
   }
+}
+
+// the player's name in the room and its values arrive apart
+const NAMED_FIRST_MS = 1000;
+
+type JoiningScene = Pick<BS.Scene, "On" | "Off" | "WaitForUnityLoaded" | "localUser" | "users" | "spaceStateJson">;
+
+// Until the room is joined it answers as an empty one does, so a page started in the loading screen waits here before it reads.
+export function roomJoined(scene: JoiningScene): Promise<boolean> {
+  if (mirroredValues(scene).length > 0) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let isDone = false;
+    const finish = (joined: boolean): void => {
+      isDone = true;
+      resolve(joined);
+    };
+    scene.On("space-state", ({ detail }) => {
+      if (detail.full) finish(true);
+    });
+    // an empty room handed over before this page listened leaves no trace but the player's place in it
+    void scene
+      .WaitForUnityLoaded()
+      .then(() => waitForLocalSession(scene, { purpose: TEXT.store.joining, timeoutMs: PROBE_LIMIT_MS }))
+      .then(
+        () => setTimeout(() => finish(true), NAMED_FIRST_MS),
+        (error: unknown) => {
+          if (isDone) return;
+          console.warn(error instanceof Error ? error.message : String(error));
+          finish(false);
+        },
+      );
+  });
 }

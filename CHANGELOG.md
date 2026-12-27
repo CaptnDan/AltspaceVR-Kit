@@ -11,6 +11,20 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - The page package's docs say what two players in the SDK's local multiplayer saw with `wireObjectHost` when the host
   left, froze or lost the connection. The app, a headset and `wireMatchHost` in a real match are still untested.
 
+### Added
+
+- `roomJoined(scene)` tells a page started in the loading screen when the room's values are there to read. The page
+  package's docs show how a world starts in two steps, so saves, shared values and web sound no longer wait for the
+  world to load. Untested in the app.
+
+### Fixed
+
+- A page that starts after the app handed over the room no longer misses what the room holds. It found single values but
+  no objects, so a mount's rider, a machine's or table's state, the players' builds and the alive stamp stayed unknown
+  until they next changed. That could leave two hosts, or reset the game of a player who was alone and came straight
+  back. `createStore` now starts from the app's own copy of the values, and a watcher added later is told once, as not
+  live, what its key holds. Nothing changes in a world's own code.
+
 ## [0.78.0] - 2026-12-26
 
 ### Changed
