@@ -8,11 +8,17 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Changed
 
+- **Breaking:** F, J and L count as the app's own desktop keys: F drops a player into free fall once they turn that
+  shortcut on, and J and L sway the hips. A control scheme that binds one now throws. The kit's schemes act on 4 instead
+  of F, and `twin-stick` turns on U and O instead of J and L. Move a world's own bindings, and any on-screen help that
+  names these keys, to others.
 - The page package's docs say what two players in the SDK's local multiplayer saw with `wireObjectHost` when the host
   left, froze or lost the connection. The app, a headset and `wireMatchHost` in a real match are still untested.
 
 ### Added
 
+- Skill `write-the-page-script`, `taken-buttons.md`: how to check in the app whether a key or controller button is
+  already taken, where the known ones are listed, and which of them a page can block.
 - `roomJoined(scene)` tells a page started in the loading screen when the room's values are there to read. The page
   package's docs show how a world starts in two steps, so saves, shared values and web sound no longer wait for the
   world to load. Untested in the app.
