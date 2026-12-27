@@ -17,6 +17,7 @@ import {
   runAs,
   startLoading,
 } from "./support/fakeRoom.ts";
+import { fakeZone } from "./support/fakeZone.ts";
 
 const AREA_NAMES = ["hall", "yard", "roof"] as const;
 type AreaName = (typeof AREA_NAMES)[number];
@@ -57,45 +58,6 @@ afterEach(() => {
   Reflect.set(globalThis, "BS", previousSdk);
 });
 
-type ZoneHandler = (event: { detail: { user: BS.UserData } }) => void;
-const LOCAL: BS.UserData = { uid: "local", id: "local", name: "Local", isLocal: true };
-
-// a trigger zone as the app runs one: switching it back on reports a player already inside
-function fakeZone(name: string) {
-  const handlers: Record<string, ZoneHandler[]> = {};
-  let inside = false;
-  const fire = (event: string): void => {
-    for (const handler of handlers[event] ?? []) handler({ detail: { user: LOCAL } });
-  };
-  const zone = {
-    name,
-    On(event: string, handler: ZoneHandler): void {
-      handlers[event] = [...(handlers[event] ?? []), handler];
-    },
-    Off(event: string, handler: ZoneHandler): void {
-      handlers[event] = (handlers[event] ?? []).filter((kept) => kept !== handler);
-    },
-    SetActive(on: boolean): Promise<void> {
-      if (on && inside) fire("trigger-enter");
-      return Promise.resolve();
-    },
-  };
-  return {
-    zone: zone as unknown as BS.GameObject,
-    get inside(): boolean {
-      return inside;
-    },
-    enter(): void {
-      inside = true;
-      fire("trigger-enter");
-    },
-    leave(): void {
-      inside = false;
-      fire("trigger-exit");
-    },
-  };
-}
-
 interface Traveller {
   page: FakePage;
   travel: AreaTravel<AreaName>;
@@ -107,7 +69,12 @@ interface Traveller {
 
 const areaAt = (east: number): AreaName => AREA_NAMES.find((area) => ARRIVALS[area].point.x === east)!;
 
-async function board(page: FakePage, extra: Partial<AreaTravelOptions<AreaName>> = {}, arrivesIn?: AreaName): Promise<Traveller> {
+async function board(
+  page: FakePage,
+  extra: Partial<AreaTravelOptions<AreaName>> = {},
+  arrivesIn?: AreaName,
+  sceneryOf?: (area: AreaName) => Pick<BS.GameObject, "name" | "SetActive">,
+): Promise<Traveller> {
   const zones = Object.fromEntries(AREA_NAMES.map((area) => [area, fakeZone(area)])) as Record<
     AreaName,
     ReturnType<typeof fakeZone>
@@ -127,7 +94,10 @@ async function board(page: FakePage, extra: Partial<AreaTravelOptions<AreaName>>
     },
   });
   const areas = Object.fromEntries(
-    AREA_NAMES.map((area) => [area, { arrival: ARRIVALS[area], zone: zones[area].zone, veil: LOOK }]),
+    AREA_NAMES.map((area) => [
+      area,
+      { arrival: ARRIVALS[area], zone: zones[area].zone, veil: LOOK, scenery: sceneryOf?.(area) as BS.GameObject | undefined },
+    ]),
   ) as Record<AreaName, TravelArea>;
   const options = { path: PATH, tag: TAG, areas, initial: "hall" as const, doorway: doorway.zone, ...extra };
   const travel = await runAs(page, () => wireAreaTravel(page.scene as unknown as BS.Scene, page.store, page.game, options));
@@ -710,6 +680,54 @@ describe("area travel", () => {
     assert.deepEqual(guest.spawns, []);
     const warned = linesSince(from, "Area travel: this app's page API has no Scene#TeleportTo");
     assert.equal(warned.filter((line) => line.page === guest.page.label).length, 1);
+  });
+
+  it("moves a player only once the far area is on, and switches the one they left off when they arrive", async () => {
+    const { network, travellers } = await plaza(1);
+    const host = travellers[0]!;
+    const guestPage = await join(network, playerOf(1), BUILD);
+    const isOn: Record<string, boolean> = {};
+    let switchMs = 0;
+    const guest = await board(guestPage, {}, undefined, (area) => ({
+      name: `${area}-scenery`,
+      SetActive: async (on: boolean): Promise<void> => {
+        if (switchMs > 0) await new Promise((done) => setTimeout(done, switchMs));
+        isOn[area] = on;
+      },
+    }));
+    guest.stand("hall");
+    await advance(ROOM_SETTLE_MS + 1000);
+    assert.deepEqual(isOn, { hall: true, yard: false, roof: false });
+    switchMs = 1000;
+    await decide(host, "yard", { carry: true });
+    await advance(500);
+    assert.deepEqual(guest.moves, []);
+    guest.stand(null);
+    await advance(1100);
+    assert.deepEqual(guest.moves, ["yard"]);
+    assert.deepEqual(isOn, { hall: true, yard: true, roof: false });
+    await runAs(guestPage, () => guest.stand("yard"));
+    await advance(1100);
+    assert.deepEqual(isOn, { hall: false, yard: true, roof: false });
+  });
+
+  it("keeps the area a respawn still lands in on when the spawn point won't move", async () => {
+    const { network, travellers } = await plaza(1);
+    const page = await join(network, playerOf(1), BUILD);
+    const isOn: Record<string, boolean> = {};
+    const guest = await board(page, {}, undefined, (area) => ({
+      name: `${area}-scenery`,
+      SetActive: async (on: boolean): Promise<void> => {
+        isOn[area] = on;
+      },
+    }));
+    Object.assign(page.scene, { SetSpawnPoint: () => Promise.reject({ code: "REFUSED" }) });
+    guest.stand("roof");
+    await advance(ROOM_SETTLE_MS + 1000);
+    await decide(travellers[0]!, "yard");
+    await advance(500);
+    assert.equal(guest.travel.view().area, "yard");
+    assert.deepEqual(isOn, { hall: true, yard: false, roof: true });
   });
 
   it("names every problem in its options at once", async () => {
