@@ -184,7 +184,7 @@ channel whose handler decides by `fromAdmin` sets `needsAdmin: true`: the host's
 the host as for anyone. A channel passing `ownership` gets that promise's answer instead, `false` until it resolves. Any
 other channel serves the host's own press at once with `fromAdmin` null, for its handler to judge the host itself. `isSpaceAdmin` comes from each player's own app, so it decides only what a page
 shows. A space still loading names no room and refuses the role token, so `ownsWorld` asks again for up to a minute
-before it answers no.
+before it answers no. SDK Play mode never gives a token; there the world owner picked in the local multiplayer window counts.
 
 Lookups hand every caller the same object for a name, and the SDK keeps one transform watch per object, so a page watches
 through `watchTransform(object, properties, handler)`, which shares it and returns a stop for that handler alone; the
@@ -1091,6 +1091,121 @@ areas.standing(); // "town", or null between areas
 
 An area made ready stays on until the player next changes area. Wiring throws for a zone inside scenery, which could never report
 a player arriving, and for scenery inside another area's; it sees only as far as every object between them has a BS Object Id.
+
+## Rounds, draws and player groups
+
+A game in rounds, as `skills/run-game-rounds` lays out.
+
+```ts
+import { wirePlayerGroups, wireRounds } from "altspacevr-kit/features";
+import { drawn } from "altspacevr-kit/math";
+
+const rounds = await wireRounds(scene, store, game, {
+  path: "game.round", tag: "game-round",
+  roles: { red: { knownTo: "everyone" }, blue: { knownTo: "everyone" } },
+  minPlayers: 4, roundSeconds: 300,
+});
+const groups = wirePlayerGroups(scene, {
+  groups: { lobby: { spots: lobbySpots }, field: { spots: fieldSpots } }, arrivesIn: "lobby", earshotMetres: 60,
+});
+rounds.subscribe(({ standing, seed, phase, me }) => {
+  if (standing === "playing" && me) void groups.put("field", me.number - 1);
+  else void groups.put("lobby");
+  if (phase === "playing") showCrates(drawn(seed, "crates", crateSpots, 6));
+});
+joinButton.onPress(() => rounds.join());
+```
+
+The host keeps one record at `path` through `wireHostedRecord`. `start()` answers at once with a refusal and its
+explanation when the round is under way or too few have joined; the owner may start with `ownerMinPlayers`, and
+hears `ownerUnknown` when they try before the app has said who they are. `gatherSeconds`
+null waits for a press. `putOut` and `finish` work on the host only and return false elsewhere. A player gone from the room
+for `absentSeconds` is out; a round none of its players are present for is dropped. After `resultSeconds` the next round opens with an
+empty list of players, and those who joined meanwhile are in its queue. `view()` hides the roles this page's player isn't to
+know; `roleOf` doesn't. Roles that can't be dealt for every count from `minPlayers` to `maxPlayers` throw at wiring.
+
+`put` moves only this page's player. The last of several quick calls wins, and a step the app refuses warns and lets the
+others go on.
+
+### One value the host decides
+
+`wireHostedRecord(scene, store, game, { path, tag, feature, initial, read, readRequest, answered, serve, step })`
+(`altspacevr-kit/net`) is what the rounds stand on. The value travels as one text, so it arrives whole and keeps its nulls. `serve` and
+`step` return the same object to change nothing. `now()` is the room's clock, which the host says every 3 s under `${tag}:clock`, so times compare across
+pages whose devices disagree.
+
+## Hold actions
+
+A timed hold on a thing, as `skills/make-hold-actions` lays out.
+
+```ts
+import { wireHoldActions } from "altspacevr-kit/features";
+
+const holds = wireHoldActions(scene, game, {
+  tag: "game-hold", graph: "hold", holder: bar,
+  actions: { pump: { zone: pumpZone, seconds: 4 }, flag: { zone: flagZone, seconds: 6 } },
+  offered: (name, uid) => (name === "pump" ? pumpIsBroken() : ownerOfFlag() !== teamOf(uid)),
+  onDone: (name, uid) => (name === "pump" ? repairPump() : giveFlag(teamOf(uid))),
+  onOffer: (name) => placeBar(name),
+});
+```
+
+The graph is `unity/Editor/HoldGraph.cs`'s, on the `holder`; `HOLD_MESSAGES` holds the words the two share, and a test holds
+them together. The page says who works on what under `${tag}:work` once a second, and asks the host under `${tag}:done` until it
+answers. The host allows 1.5 s for the way over, checks `offered` again and calls `onDone` once for each hold. Between a
+finished hold and the host's answer nothing is offered.
+
+## Things that give way and delayed switches
+
+As `skills/make-parts-and-switches` lays out, both on one record of named things.
+
+```ts
+import { wireDelayedSwitches, wireGivingWay } from "altspacevr-kit/features";
+
+const hatches = await wireGivingWay(scene, store, game, {
+  path: "yard.hatches", tag: "yard-hatches",
+  things: { cellar: { tries: 3, pauseSeconds: 1.5, forgetSeconds: 10 }, safe: { tries: 1, waitSeconds: 8 } },
+  allowed: (name, want, uid) => want !== "open" || hasKey(uid, name),
+});
+hatches.subscribe((name, { standing }) => {
+  if (game.isHost()) void store.write(`parts.${name}`, standing === "open" ? "1" : "0", "Hatches");
+});
+const areas = await wireDelayedSwitches(scene, store, game, {
+  path: "yard.areas", tag: "yard-areas",
+  switches: { lamps: { startsOn: true, offDelaySeconds: 15 }, sprinkler: { returns: { to: "off", afterSeconds: 60 } } },
+});
+areas.subscribe((name, { isOn }) => void areaRoots[name].SetActive(isOn));
+```
+
+Times are the room's (`net/hostedRecord.ts`), so a change under way survives the host leaving. A press names the turn of the
+state its player saw: two at once count once. `subscribe` hands over how things stand first, with `live` false. A state the
+page can't read counts as the start.
+
+`unity/Editor/MovingParts.cs` moves the parts: under a part's `Key`, space state holds the number of its position as text,
+0 for the first. A missing, deleted or too large number is the first or the last. In the first 5 s after a part appears it
+shows at its place without moving there.
+
+## Followers
+
+Characters that find their way, as `skills/make-followers` lays out.
+
+```ts
+import { wireFollowers } from "altspacevr-kit/features";
+
+const followers = wireFollowers(scene, store, game, {
+  tag: "park-reached", followers: { dog, guide },
+  onReached: (name, reached) => {
+    if (name === "guide" && "place" in reached) followers.order("guide", { place: (reached.place + 1) % stops });
+  },
+});
+followers.order("dog", { only: [ownerUid] });
+```
+
+`order` works on the host and returns false elsewhere. It is text in space state under `followers.<name>`, which
+`unity/Editor/Followers.cs`'s graph reads by itself; `FOLLOWER_WORDS` holds the words the two share, and a test holds them
+together. The page of the player whose copy walks it tells the host through `wireHostNotices` (`altspacevr-kit/net`), which
+sends again until the host answers and counts each notice once. One reached under an order that has changed since is dropped,
+and so is the same arrival told again by a player who takes over walking it. The host puts back an order anyone else writes.
 
 ## Mounts and controls
 

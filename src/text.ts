@@ -164,12 +164,12 @@ export const TEXT = {
       `Zone ${name}: the app wouldn't switch it off and on to find a player already standing in it (${reason}), so one standing there counts only once they step out and back in. Check the zone's BS Object Id, then rejoin.`,
   },
   roles: {
+    // the app's own words when SDK Play mode refuses a role token, which the page reads to tell Play mode apart
+    appPlayModeWords: "not available in this build",
     noToken: (reason: string): string =>
       `Role: the app gave this page no role token (${reason}; a guest, SDK Play mode or a space still loading gets none), so this player isn't taken as the world's owner here. The owner's controls show in the published world, signed in to SideQuest.`,
   },
   scores: {
-    // the app's own words when SDK Play mode refuses a role token, which the page reads to tell Play mode apart
-    appPlayModeWords: "not available in this build",
     playMode:
       "Scores: SDK Play mode gives the page no role token, so runs and saves aren't sent to the world's server here; the game plays on. Publish the world to try them.",
     noToken: (reason: string): string =>
@@ -575,6 +575,77 @@ export const TEXT = {
       `Area travel: carrying this player to ${area} failed (${reason}), so they stay where they stand. Press Respawn to land at ${area}'s arrival point, or rejoin the world; if it keeps failing, turn on "Scripts may move players" in the world's altvr.app settings.`,
     newsMissed: (area: string, reason: string): string =>
       `Area travel: the other players didn't hear the move to ${area} (${reason}), so players standing elsewhere aren't carried there; their spawn point still follows the record. Decide again to resend it.`,
+  },
+  hostedRecords: {
+    turnedDown: (feature: string, name: string, request: string): string =>
+      `${feature}: the host turned down ${name}'s request ${request}, as it came too late, was already served or isn't allowed now.`,
+  },
+  rounds: {
+    badOptions: (problems: readonly string[]): string =>
+      `Rounds: the options have a problem, so nothing was wired: ${problems.join(" ")}`,
+    problems: {
+      noRoles: "roles is empty; name at least one role or team.",
+      badPlayers: (least: number, most: number, owner: number): string =>
+        `minPlayers is ${least}, maxPlayers ${most} and ownerMinPlayers ${owner}; each must be a whole number of 1 or more, and minPlayers no more than maxPlayers.`,
+      badCount: (playing: number): string =>
+        `a role's count with ${playing} playing isn't a whole number of 0 or more; round it in its function.`,
+      tooManyRoles: (dealt: number, playing: number): string =>
+        `the counts deal ${dealt} roles when ${playing} play; raise minPlayers or lower a count.`,
+      tooFewRoles: (dealt: number, playing: number): string =>
+        `the counts deal only ${dealt} roles when ${playing} play; leave the count out of the role that takes everyone left.`,
+    },
+    underWay: "A round is under way. You can join now and play in the next one.",
+    ownerUnknown: (needed: number): string =>
+      `The app hasn't said yet whether you own this world, and only its owner may start with fewer than ${needed}. Try again in a moment, or ask more players to join.`,
+    tooFew: (ready: number, needed: number): string =>
+      `${ready} ready, and the round needs ${needed}. Ask more players to join; a party counts as one.`,
+  },
+  hostNotices: {
+    answerUnheard: (reason: string): string =>
+      `Notices to the host: a player's page missed the word that theirs arrived (${reason}). It sends the same one again, which counts once.`,
+  },
+  followers: {
+    notHost: (name: string): string =>
+      `Followers: "${name}" got an order from a page that doesn't run the room, so it wasn't sent. Give orders only where room.isHost() is true.`,
+    badPlace: (name: string): string =>
+      `Followers: "${name}" was sent to a place that isn't a whole number from 0, so it wasn't sent. Places are counted in the order of its Places variable in the scene.`,
+  },
+  holdActions: {
+    graphUnreached: (graph: string, reason: string): string =>
+      `Hold actions: a message to the "${graph}" graph didn't go out (${reason}), so the bar may not follow. Check that the scene has the hold graph under that name, then rejoin.`,
+    workUnheard: (reason: string): string =>
+      `Hold actions: the other players missed one message about a hold (${reason}); the next follows within a second while it goes on.`,
+    turnedDown: (name: string, player: string): string =>
+      `Hold actions: the host turned down ${player}'s "${name}", as it was no longer there to do or the hold was shorter than it takes.`,
+  },
+  givingWay: {
+    badTries: (names: readonly string[]): string =>
+      `Giving way: ${names.join(", ")} needs a whole number of tries, 1 or more. Set tries to how often it must be tried before it opens.`,
+    refusals: {
+      notAllowed: "You can't do that here.",
+      tooSoon: "Wait a moment before the next try.",
+      resting: "It can't be closed again yet. Try in a moment.",
+      alreadySo: "Someone got there first.",
+    },
+  },
+  delayedSwitches: {
+    refusals: {
+      notAllowed: "You can't use this switch.",
+      resting: "It has just changed. Try again in a moment.",
+      alreadySo: "It is already set to that.",
+    },
+  },
+  playerGroups: {
+    settings: "the scene settings",
+    respawn: "the respawn point",
+    place: "the player's place",
+    veil: "the veil",
+    noSpots: (groups: readonly string[]): string =>
+      `Player groups: ${groups.join(", ")} has no spots, so its players have nowhere to go. Give each group at least one spot with a point and a yaw.`,
+    inEarshot: (first: string, second: string, gap: number, needed: number): string =>
+      `Player groups: ${first} and ${second} are ${Math.round(gap)} m apart at their nearest spots, under the ${needed} m the world asks for, so their players may hear each other. Move one group farther off.`,
+    stepFailed: (group: string, what: string, reason: string): string =>
+      `Player groups: ${what} didn't change on the way to ${group} (${reason}). Turn on "Scripts may move players" in the world's altvr.app settings if players stay where they are, and check that no setting is locked; rejoining tries again.`,
   },
   areaScenery: {
     badAreas: (problems: readonly string[]): string =>

@@ -12,6 +12,24 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
   `wireAreaTravel` its `scenery`, or use `wireAreaScenery` alone. The far area is on before the player moves, and the old one goes
   off only once they have arrived. In a trial with two areas the editor's frame went from about 15 to 8 ms; memory stays the
   same. Untested in the app and on a headset. Skill `make-scene-transitions`, `switched-areas.md`.
+- Games in rounds, with the new skill `run-game-rounds`. `wireRounds` runs them for any world: players join, roles or teams
+  are dealt in any number, secret or open, players go out, and the world's own rule or the last side left decides.
+  `drawn(seed, name, items, count, fits)` picks the same things on every page, with limits such as one per area.
+  `wirePlayerGroups` keeps a lobby, teams or players who are out in separate places, with their respawn point and settings,
+  and names groups close enough to hear each other. Untested in the app.
+- Hold to complete an action (revive, repair, capture, open, disarm), with the new skill `make-hold-actions`:
+  `wireHoldActions` on the page, and a graph and progress bar the Unity package builds from Tools > AltspaceVR-Kit > Build
+  hold graph on selection. It works with either hand, on a keyboard and by press-to-start. Untested in the app.
+- Parts that move between saved positions (drawers, lids, levers, hatches, bridges), from Tools > AltspaceVR-Kit > Moving
+  parts, with no page script: one shared graph, contents that show only while a part is open,
+  something that is there only at rest, a sound for each way it moves, and parts that move together.
+  `wireGivingWay` is for things that take several tries or a wait before they open, and `wireDelayedSwitches` for a switch
+  that changes an area some time after the press. New skill `make-parts-and-switches`. Untested in the app.
+- Characters that find their way to a player or a place (pets, chasers, guides, patrols), with the new skill
+  `make-followers`: `wireFollowers` for the orders, and a graph from Tools > AltspaceVR-Kit > Make selection a follower.
+  Untested in the app.
+- `wireHostedRecord` keeps one shared value the host decides on: players ask, the host answers, and the next host carries
+  it on, its times on one clock for the room. Untested in the app.
 
 ## [0.79.0] - 2026-12-27
 
