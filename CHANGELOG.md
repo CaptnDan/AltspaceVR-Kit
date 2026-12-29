@@ -8,6 +8,15 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 ### Added
 
+- `onDemandAreas` brings an area in from its own file while players are in the world, checks its floor before anyone is moved there, and
+  takes it out again so its memory comes back. Given to an area's `onDemand` in `wireAreaScenery` or `wireAreaTravel`, it
+  loads before the player goes there and leaves once they are elsewhere, beside areas that are only switched. The loader it
+  comes from ran in the app on a Quest 3S with one player; this version passed in the editor's Play mode.
+  Its join with those two is tested in simulated rooms only.
+  A loaded area can wait switched off (`standBy`, `wake`), as at a doorway where a player is still deciding.
+- Skill `build-a-large-world`: `rooms-on-demand.md` now says where to host an area's file, what an area costs on a Quest 3S in
+  memory, frame time and triangles, and what is untested. `template/area-files/` is a small Cloudflare Worker that hosts them.
+- Skill `measure-performance`: compare GPU times at one clock, and read frame rate and memory over ADB.
 - Every room mirrors itself by default. On PC some shaders, players' own mirror items among them, never read a room's reflection probe,
   only the scene's one default picture. Tools > AltspaceVR-Kit > Lighting > Make reflections follow the player's room builds a graph
   that keeps that picture on the room the player stands in, on their own device. Run it after a bake. Untested in the app.
@@ -25,6 +34,8 @@ tag. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - A host whose connection dropped and came back could keep showing the round, or any other shared record, it had carried on
   alone, until the new host next changed it. With `wireRoom`, a page that stops hosting now always takes on what the room
   holds. Tested in simulated rooms; untested in the app.
+- `findObject` and the lookups beside it could return an object already taken out of the scene once another came in under the same
+  name, as in an area loaded a second time. They now return the one that is there.
 
 ## [0.80.0] - 2026-12-28
 
